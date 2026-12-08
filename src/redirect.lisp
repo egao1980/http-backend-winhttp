@@ -8,6 +8,24 @@
 (defun redirect-preserves-method-p (status)
   (member status '(307 308) :test #'=))
 
+(defun redirect-method (status method)
+  "The method a STATUS redirect of METHOD goes out with (RFC 9110 §15.4, as
+   the Fetch standard has it, and as http-backend-async does): 303 makes
+   anything but HEAD a GET, 301 and 302 make only POST a GET (#21). 307, 308
+   and every other case keep METHOD."
+  (let ((name (string-upcase (string method))))
+    (if (or (and (= status 303) (string/= name "HEAD"))
+            (and (member status '(301 302)) (string= name "POST")))
+        :get
+        method)))
+
+(defun redirect-keeps-body-p (status method)
+  "T when a STATUS redirect of METHOD sends the request body again: the
+   method stays (REDIRECT-METHOD) and STATUS is not 303. A hop whose method
+   became GET drops the body and the headers that describe it."
+  (and (/= status 303)
+       (eq (redirect-method status method) method)))
+
 (defun resolve-redirect-uri (current-uri location)
   (let* ((loc (if (typep location 'quri:uri)
                   location
@@ -31,14 +49,15 @@
 (defun prepare-redirect-hop (status uri method body-octets headers cookie-jar
                              accept-encoding-header)
   "Return (values method uri headers body)."
-  (let* ((new-method (if (redirect-preserves-method-p status) method :get))
-         (new-body (if (redirect-preserves-method-p status)
+  (let* ((new-method (redirect-method status method))
+         (keep-body (redirect-keeps-body-p status method))
+         (new-body (if keep-body
                        body-octets
                        (make-array 0 :element-type '(unsigned-byte 8))))
          (headers (copy-list headers)))
     (setf headers (remove "host" headers :key #'car :test #'string-equal)
           headers (remove "cookie" headers :key #'car :test #'string-equal))
-    (unless (redirect-preserves-method-p status)
+    (unless keep-body
       (setf headers (%strip-body-headers headers)))
     (when (and accept-encoding-header
                (not (assoc "accept-encoding" headers :test #'string-equal)))

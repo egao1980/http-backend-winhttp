@@ -386,7 +386,7 @@
       (handler-case
           (let ((next (resolve-redirect-uri (handle-uri h) location)))
             (when (and (streamp (handle-content h))
-                       (redirect-preserves-method-p status))
+                       (redirect-keeps-body-p status (handle-method h)))
               (error 'http-protocol-error
                      :message "cannot replay streamed request body on redirect"))
             (multiple-value-bind (method uri headers body)
