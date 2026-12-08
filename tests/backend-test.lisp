@@ -58,6 +58,41 @@
     (ok (string-equal "https" (quri:uri-scheme next)))
     (ok (string= "/y" (quri:uri-path next)))))
 
+(deftest-parametrize redirect-hop-method
+    ((method status want-method want-body)
+     :ids ("head-301" "head-302" "head-303" "head-307" "head-308"
+           "post-301" "post-302" "post-303" "post-307" "post-308"
+           "put-301" "put-302" "put-303" "put-307" "put-308"
+           "delete-301" "delete-302" "delete-303" "delete-307" "delete-308")
+     (:head 301 :head t) (:head 302 :head t) (:head 303 :head nil)
+     (:head 307 :head t) (:head 308 :head t)
+     (:post 301 :get nil) (:post 302 :get nil) (:post 303 :get nil)
+     (:post 307 :post t) (:post 308 :post t)
+     (:put 301 :put t) (:put 302 :put t) (:put 303 :get nil)
+     (:put 307 :put t) (:put 308 :put t)
+     (:delete 301 :delete t) (:delete 302 :delete t) (:delete 303 :get nil)
+     (:delete 307 :delete t) (:delete 308 :delete t))
+  (testing (format nil "#21: ~A answered ~D → ~A, body ~:[dropped~;kept~]"
+                   method status want-method want-body)
+    (let ((body (babel:string-to-octets "payload")))
+      (multiple-value-bind (next-method uri headers next-body)
+          (http-backend-winhttp::prepare-redirect-hop
+           status (quri:uri "http://example.test/target") method body
+           '(("content-type" . "text/plain") ("content-length" . "7")
+             ("host" . "example.test"))
+           (cl-cookie:make-cookie-jar) nil)
+        (declare (ignore uri))
+        (ok (eq want-method next-method) (format nil "method ~A" next-method))
+        (if want-body
+            (progn
+              (ok (equalp body next-body) "body sent again")
+              (ok (assoc "content-type" headers :test #'string-equal)
+                  "Content-Type kept"))
+            (progn
+              (ok (zerop (length next-body)) "no body")
+              (ok (not (assoc "content-type" headers :test #'string-equal))
+                  "Content-Type dropped")))))))
+
 (deftest inject-cookie-roundtrip
   (let* ((jar (cl-cookie:make-cookie-jar))
          (url "http://example.com/")
