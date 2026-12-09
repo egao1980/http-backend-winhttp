@@ -1,7 +1,7 @@
 (defsystem "http-backend-winhttp"
   :version "0.1.5"
   :description "WinHTTP http-protocol backend — async I/O, streams, Windows proxy auth, WebSocket"
-  :author "egao1980"
+  :author "Nikolai Matiushev"
   :license "MIT"
   :depends-on ("http-protocol"
                "event-protocol"
