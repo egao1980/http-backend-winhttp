@@ -29,7 +29,7 @@
   :in-order-to ((test-op (test-op "http-backend-winhttp/tests"))))
 
 (defsystem "http-backend-winhttp/tests"
-  :depends-on ("http-backend-winhttp" "rove" "ws-protocol")
+  :depends-on ("http-backend-winhttp" (:version "rove" "0.15.1") (:version "rove-fixtures" "0.1.2") "ws-protocol")
   :pathname "tests"
   :serial t
   :components ((:file "package")
