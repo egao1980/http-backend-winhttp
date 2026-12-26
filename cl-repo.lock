@@ -53,8 +53,8 @@
  (:system "global-vars" :version "1.0.0" :index-digest
   "sha256:2ee2b7ba9d2cc298cb8d4556822c7aded9437e3ce080e1162f9da5c3a5ac0fd7"
   :registry "https://ghcr.io")
- (:system "http-protocol" :version "0.10.1" :index-digest
-  "sha256:054795755aac87842247fdbc1e2ef53ae500ee64afbdcbd6d3b692b718e7cf04"
+ (:system "http-protocol" :version "0.14.0" :index-digest
+  "sha256:29b8b668992f77cb413f66a46bb4f89cae6548e0ec6f6af5f57d5da17d638148"
   :registry "https://ghcr.io")
  (:system "local-time" :version "1.0.6" :index-digest
   "sha256:51437f01ec251339f582bee905a7175a3f2a62dee461d7ce8aff1854535d1689"
@@ -104,13 +104,10 @@
  (:system "vom" :version "0.1.4" :index-digest
   "sha256:f071b67ead154a5cdc9f56e9349041b668faacfbc10464f1b9553f94abb433ef"
   :registry "https://ghcr.io")
- (:system "winhttp" :version "0.1.0" :index-digest
-  "sha256:32e846ba8b5de422876995763a7d8c868daed40c1b1055c9f61fdef46be31ba0"
-  :registry "https://ghcr.io")
  (:system "ws-protocol" :version "0.8.0" :index-digest
   "sha256:61204945a12aa32137d65901b200bac7d3f2f5be1ffe10a66462e58ebe98cba1"
   :registry "https://ghcr.io"))
 ;;; the project files this lock was resolved from
 (:inputs
  (("http-backend-winhttp.asd"
-   "sha256:8de0a26e1e939df95c1d31b65b3fd6b94ac913ca9c967fe8499e98a259854ddb")))
+   "sha256:fbd4f2cbc96d43d58ed0f64fa0545e48f5067b72c8d3b23c5694a42775bfa2f6")))

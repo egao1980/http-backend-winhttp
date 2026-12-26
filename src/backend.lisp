@@ -41,16 +41,6 @@
 (defun %merge-headers (a b)
   (append (%header-alist a) (%header-alist b)))
 
-(defun %accept-encoding-header (spec)
-  (cond ((null spec) nil)
-        ((member spec '(:default t) :test #'eq)
-         (default-accept-encoding :as :string))
-        ((stringp spec) spec)
-        ((listp spec)
-         (format nil "~{~(~A~)~^,~}"
-                 (mapcar #'normalize-content-coding spec)))
-        (t (string spec))))
-
 (defun %basic-auth-cons (auth)
   (when (and (consp auth) (eq (first auth) :basic))
     (cons (second auth) (or (third auth) ""))))
@@ -76,8 +66,7 @@
     (multiple-value-bind (event-backend event-loop) (%ensure-event-context)
       (let* ((headers (%merge-headers (http-client-headers client)
                                       (http-request-headers request)))
-             (ae (%accept-encoding-header
-                  (http-request-accept-encoding request)))
+             (ae (accept-encoding-header-value (http-request-accept-encoding request)))
              (auth (effective-auth client request))
              (jar (resolve-cookie-jar client request
                                       :url (http-request-url request)))
@@ -169,43 +158,38 @@
   (%close-for-cancel handle)
   handle)
 
+(defun %await-send-async (backend client request event-backend event-loop seconds)
+  "One attempt: run EVENT-LOOP until SEND-ASYNC answers or SECONDS are over.
+   → the response, or signals its condition."
+  (let ((result nil) (err nil) (done nil))
+    (flet ((settle (res c)
+             ;; a late answer must not stop the loop of the next attempt
+             (unless done
+               (setf result res err c done t)
+               (stop event-backend event-loop))))
+      (with-event-backend (event-backend)
+        (with-event-loop-var (event-loop)
+          (let ((handle (send-async backend client request
+                                    :callback (lambda (res) (settle res nil))
+                                    :error-callback (lambda (c) (settle nil c)))))
+            (sleep* event-backend event-loop seconds
+                    :callback
+                    (lambda ()
+                      (unless done
+                        (settle nil (make-condition
+                                     'http-timeout-error
+                                     :message "winhttp send timed out"))
+                        (cancel-request backend handle))))
+            (run event-backend event-loop :stop-when-idle nil)))))
+    (if err (error err) result)))
+
 (defmethod send ((backend winhttp-backend) client request &key)
-  "Blocking SEND = await SEND-ASYNC on the event loop (+ http-retry)."
+  "Blocking SEND: SEND-ASYNC, awaited on the event loop, under CALL-WITH-RETRY."
   (multiple-value-bind (event-backend event-loop) (%ensure-event-context)
-    (let* ((retry (effective-retry request client))
-           (timeout (effective-timeout request client))
-           (total-s (or (and timeout (timeout-total-seconds timeout)) 30.0))
-           (attempts (1+ (or (and retry (retry-total retry)) 0)))
-           (last-err nil))
-      (dotimes (i attempts (if last-err (error last-err)
-                               (error 'http-timeout-error
-                                      :message "winhttp send failed")))
-        (let ((result nil)
-              (err nil)
-              (done nil))
-          (labels ((finish (res)
-                     (setf result res done t)
-                     (stop event-backend event-loop))
-                   (fail (c)
-                     (setf err c done t)
-                     (stop event-backend event-loop)))
-            (with-event-backend (event-backend)
-              (with-event-loop-var (event-loop)
-                (send-async backend client request
-                            :callback #'finish :error-callback #'fail)
-                (apply #'sleep* event-backend event-loop total-s
-                       (list :callback
-                             (lambda ()
-                               (unless done
-                                 (fail (make-condition
-                                        'http-timeout-error
-                                        :message "winhttp send timed out"))))))
-                (run event-backend event-loop :stop-when-idle nil))))
-          (cond
-            (result (return-from send result))
-            ((and err retry
-                  (plusp (or (retry-total retry) 0))
-                  (< i (1- attempts)))
-             (setf last-err err)
-             (sleep (or (ignore-errors (retry-delay-seconds retry i)) 0.5)))
-            (err (error err))))))))
+    (let* ((timeout (effective-timeout request client))
+           (total-s (or (and timeout (timeout-total-seconds timeout)) 30.0)))
+      (call-with-retry
+       request client
+       (lambda ()
+         (%await-send-async backend client request
+                            event-backend event-loop total-s))))))
