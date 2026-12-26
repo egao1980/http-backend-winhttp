@@ -6,9 +6,13 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      os-json:
+        description: JSON array of runner labels
+        default: '["windows-latest","ubuntu-latest"]'
 
 jobs:
   test:
     uses: egao1980/cl-repository/.github/workflows/test-system.yml@main
     with:
-      os-json: '["windows-latest","ubuntu-latest"]'
+      os-json: ${{ inputs.os-json || '["windows-latest","ubuntu-latest"]' }}
